@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ThreatLens</title>
+
+<style>
+body {
+    font-family: "Segoe UI", sans-serif;
+    background: linear-gradient(135deg, #1d2671, #c33764);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.container {
+    background: white;
+    width: 680px;
+    border-radius: 14px;
+    padding: 30px;
+    box-shadow: 0 25px 45px rgba(0,0,0,0.3);
+}
+
+h1 {
+    text-align: center;
+    color: #1d2671;
+}
+
+.tabs {
+    display: flex;
+    margin-top: 20px;
+}
+
+.tab {
+    flex: 1;
+    padding: 12px;
+    text-align: center;
+    cursor: pointer;
+    background: #eee;
+    border-radius: 8px 8px 0 0;
+    font-weight: bold;
+}
+
+.tab.active {
+    background: #1d2671;
+    color: white;
+}
+
+.section {
+    display: none;
+    margin-top: 20px;
+}
+
+.section.active {
+    display: block;
+}
+
+textarea, input {
+    width: 100%;
+    padding: 14px 16px;
+    border-radius: 10px;
+    border: 1px solid #ccc;
+    font-size: 15px;
+    box-sizing: border-box;
+}
+
+button {
+    margin-top: 15px;
+    width: 100%;
+    padding: 14px;
+    font-size: 16px;
+    background: #1d2671;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #15205f;
+}
+
+ul {
+    margin-top: 10px;
+}
+
+/* RESULT MODAL */
+#resultModal,
+#loadingModal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    justify-content: center;
+    align-items: center;
+    z-index: 999;
+}
+
+.modal-box {
+    background: white;
+    width: 400px;
+    padding: 25px;
+    border-radius: 12px;
+    text-align: center;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+}
+
+/* LOADING */
+.spinner {
+    width: 45px;
+    height: 45px;
+    border: 5px solid #ddd;
+    border-top: 5px solid #1d2671;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: auto;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+    <h1>🛡️ ThreatLens</h1>
+
+    <div class="tabs">
+        <div class="tab active" onclick="switchTab('email')">Email Scanner</div>
+        <div class="tab" onclick="switchTab('url')">URL Scanner</div>
+        <div class="tab" onclick="switchTab('history')">My Threat History</div>
+    </div>
+
+    <!-- EMAIL -->
+    <div id="email" class="section active">
+        <textarea id="emailText" placeholder="Paste email content here..."></textarea>
+        <button onclick="analyzeEmail()">Analyze Email</button>
+    </div>
+
+    <!-- URL -->
+    <div id="url" class="section">
+        <input type="text" id="urlText" placeholder="Paste website URL here...">
+        <button onclick="analyzeURL()">Analyze URL</button>
+    </div>
+
+    <!-- HISTORY -->
+    <div id="history" class="section">
+        <h3>Your Personal Threat History</h3>
+        <ul id="historyList"></ul>
+    </div>
+
+    <!-- COPYRIGHT -->
+    <footer style="margin-top:25px; text-align:center; font-size:13px; color:#777;">
+    © <span id="year"></span> ThreatLens. All rights reserved. <br>
+        <a href="https://github.com/harikiran-8679/threatlens" target="_blank" style="color:#1d2671; text-decoration:none; font-weight:600;">
+            View Project Source on GitHub
+        </a>
+    </footer>
+
+</div>
+
+<!-- RESULT MODAL -->
+<div id="resultModal">
+    <div class="modal-box">
+        <h2 id="modalTitle"></h2>
+        <p id="modalMessage"></p>
+        <p id="modalConfidence"></p>
+        <button onclick="closeModal()">OK</button>
+    </div>
+</div>
+
+<!-- LOADING MODAL -->
+<div id="loadingModal">
+    <div class="modal-box">
+        <div class="spinner"></div>
+        <p style="margin-top:15px;font-weight:600;">Analyzing content…</p>
+        <p style="font-size:13px;color:#666;">Please wait</p>
+    </div>
+</div>
+
+<script>
+
+
+document.getElementById("year").innerText = new Date().getFullYear();
+
+// USER ID
+if (!localStorage.getItem("user_id")) {
+    localStorage.setItem("user_id", crypto.randomUUID());
+}
+
+// TAB SWITCH
+function switchTab(tab) {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+    document.querySelector(`[onclick="switchTab('${tab}')"]`).classList.add("active");
+    document.getElementById(tab).classList.add("active");
+    if (tab === "history") loadHistory();
+}
+
+// LOADING
+function showLoading() {
+    document.getElementById("loadingModal").style.display = "flex";
+}
+function hideLoading() {
+    document.getElementById("loadingModal").style.display = "none";
+}
+
+// INPUT ERROR MODAL
+function showInputError(message) {
+    modalTitle.innerText = "⚠️ Input Required";
+    modalTitle.style.color = "#8a5a00";
+    modalMessage.innerText = message;
+    modalConfidence.innerText = "";
+    resultModal.style.display = "flex";
+}
+
+// SAVE HISTORY
+function saveToHistory(type, result, confidence) {
+    let history = JSON.parse(localStorage.getItem("threat_history")) || [];
+    history.unshift({
+        type,
+        result: result === "Phishing" ? "High Risk" : "Safe",
+        confidence,
+        timestamp: new Date().toLocaleString()
+    });
+    localStorage.setItem("threat_history", JSON.stringify(history));
+}
+
+// LOAD HISTORY
+function loadHistory() {
+    let history = JSON.parse(localStorage.getItem("threat_history")) || [];
+    historyList.innerHTML = history.length
+        ? history.map(h =>
+            `<li>${h.type} → ${h.result} (${h.confidence}%) — ${h.timestamp}</li>`
+          ).join("")
+        : "<li>No threat history yet</li>";
+}
+
+// RESULT MODAL
+function showModal(result, confidence) {
+    if (result === "Phishing") {
+        modalTitle.innerText = "🚨 High Risk Detected";
+        modalTitle.style.color = "#a10000";
+        modalMessage.innerText = "This content looks unsafe and may try to steal your information.";
+    } else {
+        modalTitle.innerText = "✅ Looks Safe";
+        modalTitle.style.color = "#0b6b3a";
+        modalMessage.innerText = "No suspicious patterns were detected.";
+    }
+    modalConfidence.innerText = `Confidence: ${confidence}%`;
+    resultModal.style.display = "flex";
+}
+
+function closeModal() {
+    resultModal.style.display = "none";
+}
+
+// EMAIL ANALYSIS
+function analyzeEmail() {
+    const value = emailText.value.trim();
+    if (!value) {
+        showInputError("Please paste an email message before analyzing.");
+        return;
+    }
+
+    showLoading();
+    fetch("https://threatlens-api-33vl.onrender.com/analyze-email", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ email: value })
+    })
+    .then(r => r.json())
+    .then(d => {
+        hideLoading();
+        showModal(d.result, d.confidence);
+        saveToHistory("Email", d.result, d.confidence);
+    })
+    .catch(() => {
+        hideLoading();
+        showInputError("Unable to connect to the analysis service.");
+    });
+}
+
+// URL ANALYSIS
+function analyzeURL() {
+    const value = urlText.value.trim();
+    if (!value) {
+        showInputError("Please enter a website URL before analyzing.");
+        return;
+    }
+
+    showLoading();
+    fetch("https://threatlens-api-33vl.onrender.com/analyze-url", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ url: value })
+    })
+    .then(r => r.json())
+    .then(d => {
+        hideLoading();
+        showModal(d.result, d.confidence);
+        saveToHistory("URL", d.result, d.confidence);
+    })
+    .catch(() => {
+        hideLoading();
+        showInputError("Unable to connect to the analysis service.");
+    });
+}
+</script>
+
+</body>
+</html>
