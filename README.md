@@ -1,5 +1,1 @@
-# threatlens
-On the first time opening our website that is hosted will take time upto 1 min to give the output
-Because we used a free tier account in render which lets the backend sleep after inactivity of some time.. 
-So please wait upto 1 min on first load or once reload the website if no output is shown... 
-Please understand.... 
+
